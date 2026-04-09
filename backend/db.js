@@ -163,8 +163,6 @@ const SCHEMA = `
 
     ALTER TABLE downloads ADD COLUMN thumbnail TEXT;
     ALTER TABLE downloads ADD COLUMN ignore_archive INTEGER DEFAULT 0;
-    -- Fix for MySQL: TEXT columns cannot be unique without a length
-    ALTER TABLE series MODIFY COLUMN folder_name VARCHAR(255); 
     CREATE UNIQUE INDEX IF NOT EXISTS idx_series_folder_name ON series(folder_name);
 `;
 
@@ -174,8 +172,7 @@ function normalizeSchema(sql, type) {
             .replace(/VARCHAR\(\d+\)/g, 'TEXT')
             .replace(/DOUBLE/g, 'REAL')
             .replace(/\\\`key\\\`/g, 'key')
-            .replace(/INSERT IGNORE INTO/g, 'INSERT OR IGNORE INTO')
-            .replace(/ALTER TABLE \\w+ MODIFY COLUMN .*?;/gi, '');
+            .replace(/INSERT IGNORE INTO/g, 'INSERT OR IGNORE INTO');
     } else if (type === 'mysql') {
         return sql.replace(/INSERT OR IGNORE INTO/gi, 'INSERT IGNORE INTO')
             .replace(/UPDATE OR IGNORE/gi, 'UPDATE IGNORE')
@@ -281,34 +278,6 @@ async function setupDb(configInput = null) {
                 await db.exec('PRAGMA busy_timeout = 10000;');
             }
 
-            // Cleanup duplicates for folder_name
-            try {
-                if (config.dbType === 'mysql') {
-                    await db.exec(`
-                        UPDATE series s1
-                        JOIN (
-                            SELECT id, ROW_NUMBER() OVER (PARTITION BY folder_name ORDER BY (id NOT LIKE 'local-%') DESC, created_at ASC) as rn
-                            FROM series
-                            WHERE folder_name IS NOT NULL AND folder_name != ''
-                        ) s2 ON s1.id = s2.id
-                        SET s1.folder_name = NULL
-                        WHERE s2.rn > 1;
-                    `);
-                } else {
-                    await db.exec(`
-                        UPDATE series SET folder_name = NULL 
-                        WHERE id NOT IN (
-                            SELECT id FROM (
-                                SELECT id, ROW_NUMBER() OVER (PARTITION BY folder_name ORDER BY (id NOT LIKE 'local-%') DESC, created_at ASC) as rn
-                                FROM series
-                                WHERE folder_name IS NOT NULL AND folder_name != ''
-                            ) t WHERE t.rn = 1
-                        ) AND folder_name IS NOT NULL;
-                    `);
-                }
-            } catch (cleanupErr) {
-                console.warn('[DB] Duplicate folder_name cleanup failed:', cleanupErr.message);
-            }
 
             const normalizedSql = normalizeSchema(SCHEMA, config.dbType || 'sqlite');
             const statements = normalizedSql.split(';').filter(s => s.trim().length > 0);
@@ -328,6 +297,49 @@ async function setupDb(configInput = null) {
                         throw e;
                     }
                 }
+            }
+
+            // MySQL Specific: Fix for TEXT columns that need a length for unique index
+            if (config.dbType === 'mysql') {
+                try {
+                    await db.exec('ALTER TABLE series MODIFY COLUMN folder_name VARCHAR(255);');
+                } catch (e) {
+                    if (!e.message.toLowerCase().includes('duplicate') && !e.message.toLowerCase().includes('already')) {
+                        console.warn('[DB] MySQL-specific ALTER TABLE failed:', e.message);
+                    }
+                }
+            }
+
+            // Cleanup duplicates for folder_name
+            try {
+                const seriesTableExists = config.dbType === 'mysql' ? true : await db.get("SELECT name FROM sqlite_master WHERE type='table' AND name='series'");
+                if (seriesTableExists) {
+                    if (config.dbType === 'mysql') {
+                        await db.exec(`
+                            UPDATE series s1
+                            JOIN (
+                                SELECT id, ROW_NUMBER() OVER (PARTITION BY folder_name ORDER BY (id NOT LIKE 'local-%') DESC, created_at ASC) as rn
+                                FROM series
+                                WHERE folder_name IS NOT NULL AND folder_name != ''
+                            ) s2 ON s1.id = s2.id
+                            SET s1.folder_name = NULL
+                            WHERE s2.rn > 1;
+                        `);
+                    } else {
+                        await db.exec(`
+                            UPDATE series SET folder_name = NULL 
+                            WHERE id NOT IN (
+                                SELECT id FROM (
+                                    SELECT id, ROW_NUMBER() OVER (PARTITION BY folder_name ORDER BY (id NOT LIKE 'local-%') DESC, created_at ASC) as rn
+                                    FROM series
+                                    WHERE folder_name IS NOT NULL AND folder_name != ''
+                                ) t WHERE t.rn = 1
+                            ) AND folder_name IS NOT NULL;
+                        `);
+                    }
+                }
+            } catch (cleanupErr) {
+                console.warn('[DB] Duplicate folder_name cleanup failed:', cleanupErr.message);
             }
 
             // Persistence directories for MySQL (SQLite handles its own above)

@@ -125,8 +125,8 @@ class CatalogService {
 
       // 2. Anonymous Auth (Guest)
       // Updated credentials from multi-downloader-nx/modules/module.api-urls.ts
-      const basic = 'bzd1b3d5N3E0bGdsdGJhdnloanE6bHFyakVUTng2Vzd1Um5wY0RtOHdSVmo4QkNoakMxZXI=';
-      const userAgent = 'Crunchyroll/ANDROIDTV/3.58.0_22336 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)';
+      const basic = 'eTJhcnZqYjBoMHJndnRpemxvdnk6SlZMdndkSXBYdnhVLXFJQnZUMU04b1FUcjFxbFFKWDI=';
+      const userAgent = 'Crunchyroll/ANDROIDTV/3.59.0_22338 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)';
 
       const uuid = require('crypto').randomUUID();
       const decoded = Buffer.from(basic, 'base64').toString('utf8');
@@ -147,7 +147,8 @@ class CatalogService {
           'User-Agent': userAgent,
           'Accept': 'application/json',
           'Accept-Charset': 'UTF-8',
-          'Request-Type': 'SignIn'
+          'Request-Type': 'SignIn',
+          'Host': 'www.crunchyroll.com'
         }
       });
 
@@ -180,8 +181,8 @@ class CatalogService {
         throw new Error('No refresh token available');
       }
 
-      const basic = 'bzd1b3d5N3E0bGdsdGJhdnloanE6bHFyakVUTng2Vzd1Um5wY0RtOHdSVmo4QkNoakMxZXI=';
-      const userAgent = 'Crunchyroll/ANDROIDTV/3.58.0_22336 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)';
+      const basic = 'eTJhcnZqYjBoMHJndnRpemxvdnk6SlZMdndkSXBYdnhVLXFJQnZUMU04b1FUcjFxbFFKWDI=';
+      const userAgent = 'Crunchyroll/ANDROIDTV/3.59.0_22338 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)';
       const decoded = Buffer.from(basic, 'base64').toString('utf8');
       const client = decoded.split(':');
       const uuid = tokenData.device_id || require('crypto').randomUUID();
@@ -202,7 +203,8 @@ class CatalogService {
           'ETP-Anonymous-ID': uuid,
           'User-Agent': userAgent,
           'Accept': 'application/json',
-          'Accept-Charset': 'UTF-8'
+          'Accept-Charset': 'UTF-8',
+          'Host': 'www.crunchyroll.com'
         }
       });
 
@@ -291,7 +293,8 @@ class CatalogService {
         headers: {
           ...options.headers,
           'Authorization': `Bearer ${token}`,
-          'User-Agent': 'Crunchyroll/ANDROIDTV/3.54.5_22304 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)'
+          'User-Agent': 'Crunchyroll/ANDROIDTV/3.59.0_22338 (Android 12; en-US; SHIELD Android TV Build/SR1A.211012.001)',
+          'Host': 'www.crunchyroll.com'
         }
       };
       return await axios(config);
